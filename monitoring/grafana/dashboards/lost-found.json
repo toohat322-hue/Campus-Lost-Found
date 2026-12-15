@@ -45,7 +45,7 @@
       "targets": [
         { "refId": "A", "expr": "app_info", "instant": true, "legendFormat": "{{student_info}} · v{{version}}" }
       ],
-      "options": { "colorMode": "none", "graphMode": "none", "textMode": "name",
+      "options": { "colorMode": "none", "graphMode": "none", "textMode": "name", "text": { "titleSize": 16 },
                    "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } },
       "fieldConfig": { "defaults": {}, "overrides": [] }
     },
