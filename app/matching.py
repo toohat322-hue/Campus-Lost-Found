@@ -64,7 +64,7 @@ def score_pair(lost, found):
     reasons = []
 
     if same_location(lost, found):
-        score += 40
+        score += 30
         reasons.append(f"Same location: {location_label(lost)}")
 
     gap = abs(days)
