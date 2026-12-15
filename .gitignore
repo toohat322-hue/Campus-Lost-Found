@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+test-results.xml
+
+# Local secrets — never commit (.env.example is the committed template)
+.env
+
+# SQLite database files
+data/
+*.db
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Private working notes (kept locally, not published)
+CLAUDE.md
+docs/01_PROJECT_SPEC.md
+docs/02_INFRASTRUCTURE.md
+docs/03_IMPLEMENTATION_PLAN.md
+docs/04_REPORT_OUTLINE.md
+# Course material from the instructor (not ours to publish)
+docs/assignment/

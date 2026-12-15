@@ -1,0 +1,101 @@
+# Starts the whole system with one command:  docker compose up -d --build
+# Values like ${STUDENT_INFO} are read from the .env file (copy .env.example → .env).
+# All services share one network, so they reach each other by service name (e.g. app:5000).
+
+services:
+  # --- The application (Flask + gunicorn) ------------------------------------
+  app:
+    build: .                          # build the image from our Dockerfile
+    container_name: lostfound-app
+    ports:
+      - "5000:5000"                   # host:container → http://localhost:5000
+    environment:
+      STUDENT_INFO: ${STUDENT_INFO:-Name Surname (ID) & Name Surname (ID)}
+      SEED_DEMO: "true"               # insert demo reports when the database is empty
+      TZ: ${TZ:-Europe/Istanbul}      # local time zone, so "today" is the campus date
+    volumes:
+      - app-data:/data                # SQLite file lives on a named volume → survives re-creation
+    labels:
+      logging: "alloy"                # Alloy only collects logs of containers with this label
+    restart: unless-stopped           # start again after a crash or a Docker restart
+
+  # --- Prometheus: collects (scrapes) metrics from the app every 5 s ----------
+  prometheus:
+    image: prom/prometheus:v3.17.0    # pinned version, never "latest"
+    container_name: lostfound-prometheus
+    ports:
+      - "9090:9090"                   # http://localhost:9090 (Status → Targets, Alerts)
+    volumes:
+      # ":ro" = read-only: the container can read our config but not change it.
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
+      - prometheus-data:/prometheus   # stored metrics survive restarts
+    depends_on:
+      - app
+    restart: unless-stopped
+
+  # --- Grafana: dashboards on top of Prometheus (metrics) and Loki (logs) -----
+  grafana:
+    image: grafana/grafana:13.4.0
+    container_name: lostfound-grafana
+    ports:
+      - "3000:3000"                   # http://localhost:3000 (user: admin)
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}   # from .env, never committed
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      # Open our dashboard as the home page.
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/lost-found.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"   # don't send usage statistics
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      # Provisioning: data sources + dashboards are created from files at startup,
+      # so "docker compose up" alone gives a ready dashboard (nothing to click).
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+      - loki
+    restart: unless-stopped
+
+  # --- Loki: stores the logs and answers log queries from Grafana -------------
+  loki:
+    image: grafana/loki:3.7.11
+    container_name: lostfound-loki
+    ports:
+      - "3100:3100"                   # http://localhost:3100/ready
+    command: -config.file=/etc/loki/loki-config.yml
+    volumes:
+      - ./monitoring/loki/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - loki-data:/loki               # stored logs survive restarts
+    restart: unless-stopped
+
+  # --- Alloy: reads container logs from Docker and PUSHES them to Loki ---------
+  alloy:
+    image: grafana/alloy:v1.23.0
+    container_name: lostfound-alloy
+    ports:
+      - "12345:12345"                 # Alloy UI: http://localhost:12345 (pipeline graph)
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345   # UI reachable from outside the container
+      - --storage.path=/var/lib/alloy/data        # remembers how far it has read each log
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      # Docker socket (read-only): lets Alloy list containers and read their logs.
+      # Docker Desktop on Windows/macOS provides this path too.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy/data
+    depends_on:
+      - loki
+    restart: unless-stopped
+
+# Named volumes are managed by Docker and are kept by "docker compose down"
+# (they are only deleted with "docker compose down -v").
+volumes:
+  app-data:
+  prometheus-data:
+  grafana-data:
+  loki-data:
+  alloy-data:
