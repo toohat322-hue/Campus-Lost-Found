@@ -1,0 +1,176 @@
+{
+  "uid": "lost-found",
+  "title": "Campus Lost & Found — Name Surname (ID) & Name Surname (ID)",
+  "description": "Technical and business metrics of the Campus Lost & Found app (ESOF401).",
+  "tags": ["esof401", "lost-found"],
+  "timezone": "browser",
+  "refresh": "5s",
+  "time": { "from": "now-30m", "to": "now" },
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "App status",
+      "description": "up{job=\"lostfound-app\"} is created by Prometheus: 1 = the last scrape of /metrics worked, 0 = it failed.",
+      "gridPos": { "x": 0, "y": 0, "w": 4, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "up{job=\"lostfound-app\"}", "instant": true, "legendFormat": "app" }
+      ],
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value",
+                   "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": {
+                "0": { "text": "DOWN", "color": "red", "index": 0 },
+                "1": { "text": "UP", "color": "green", "index": 1 } } }
+          ],
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "red", "value": null }, { "color": "green", "value": 1 } ] }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Team (from STUDENT_INFO)",
+      "description": "app_info is always 1; its label student_info carries the names/IDs from the .env file.",
+      "gridPos": { "x": 4, "y": 0, "w": 8, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "app_info", "instant": true, "legendFormat": "{{student_info}} · v{{version}}" }
+      ],
+      "options": { "colorMode": "none", "graphMode": "none", "textMode": "name",
+                   "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } },
+      "fieldConfig": { "defaults": {}, "overrides": [] }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Reports",
+      "description": "Business metrics read from SQLite at scrape time. 'or vector(0)' shows 0 instead of 'No data'.",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "sum(lostfound_items{type=\"lost\", status!=\"returned\"}) or vector(0)", "instant": true, "legendFormat": "Still lost" },
+        { "refId": "B", "expr": "sum(lostfound_items{type=\"found\", status!=\"returned\"}) or vector(0)", "instant": true, "legendFormat": "Found, waiting for owner" },
+        { "refId": "C", "expr": "sum(lostfound_items{type=\"lost\", status=\"returned\"}) or vector(0)", "instant": true, "legendFormat": "Returned to owner" }
+      ],
+      "options": { "colorMode": "value", "graphMode": "none", "textMode": "value_and_name",
+                   "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } },
+      "fieldConfig": {
+        "defaults": { "thresholds": { "mode": "absolute", "steps": [ { "color": "blue", "value": null } ] } },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Request rate by endpoint",
+      "description": "rate(...[1m]) = requests per second over the last minute, one line per Flask route template.",
+      "gridPos": { "x": 0, "y": 5, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "sum by (endpoint) (rate(http_requests_total{job=\"lostfound-app\"}[1m]))", "legendFormat": "{{endpoint}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps", "min": 0 }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Response time p50 / p95",
+      "description": "histogram_quantile estimates percentiles from the histogram buckets: p95 = 95% of requests were faster than this.",
+      "gridPos": { "x": 12, "y": 5, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "histogram_quantile(0.50, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"lostfound-app\"}[1m])))", "legendFormat": "p50" },
+        { "refId": "B", "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"lostfound-app\"}[1m])))", "legendFormat": "p95" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s", "min": 0 }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Error responses by status",
+      "description": "Only 4xx and 5xx responses (regex status=~\"4..|5..\"), per second.",
+      "gridPos": { "x": 0, "y": 13, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "sum by (status) (rate(http_requests_total{job=\"lostfound-app\", status=~\"4..|5..\"}[1m]))", "legendFormat": "HTTP {{status}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps", "min": 0, "color": { "mode": "palette-classic" } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+    },
+    {
+      "id": 7,
+      "type": "bargauge",
+      "title": "Reports by category",
+      "description": "All reports (lost + found, every status) grouped by category.",
+      "gridPos": { "x": 12, "y": 13, "w": 6, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "sum by (category) (lostfound_items)", "instant": true, "legendFormat": "{{category}}" }
+      ],
+      "options": { "orientation": "horizontal", "displayMode": "basic", "showUnfilled": true,
+                   "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } },
+      "fieldConfig": {
+        "defaults": { "min": 0, "decimals": 0,
+                      "thresholds": { "mode": "absolute", "steps": [ { "color": "blue", "value": null } ] } },
+        "overrides": []
+      }
+    },
+    {
+      "id": 8,
+      "type": "piechart",
+      "title": "Matches by status",
+      "description": "suggested = waiting for a human decision, confirmed = item returned, rejected = not the same item.",
+      "gridPos": { "x": 18, "y": 13, "w": 6, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "sum by (status) (lostfound_matches)", "instant": true, "legendFormat": "{{status}}" }
+      ],
+      "options": { "pieType": "donut", "legend": { "displayMode": "list", "placement": "right", "values": ["value"] },
+                   "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } },
+      "fieldConfig": { "defaults": { "decimals": 0 }, "overrides": [] }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Log volume by level (Loki)",
+      "description": "LogQL: count_over_time counts log lines per minute; 'level' is a label set by Alloy from the JSON field.",
+      "gridPos": { "x": 0, "y": 21, "w": 8, "h": 9 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        { "refId": "A", "expr": "sum by (level) (count_over_time({service=\"app\"}[1m]))", "legendFormat": "{{level}}" }
+      ],
+      "fieldConfig": {
+        "defaults": { "min": 0, "custom": { "drawStyle": "bars", "fillOpacity": 60, "stacking": { "mode": "normal" } } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "ERROR" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } } ] },
+          { "matcher": { "id": "byName", "options": "WARNING" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "orange" } } ] },
+          { "matcher": { "id": "byName", "options": "INFO" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "green" } } ] }
+        ]
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+    },
+    {
+      "id": 10,
+      "type": "logs",
+      "title": "Warning and error logs (Loki)",
+      "description": "LogQL: only lines of the app whose level label is ERROR or WARNING (=~ is a regex match).",
+      "gridPos": { "x": 8, "y": 21, "w": 16, "h": 9 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        { "refId": "A", "expr": "{service=\"app\", level=~\"ERROR|WARNING\"}" }
+      ],
+      "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Descending", "enableLogDetails": true }
+    }
+  ]
+}

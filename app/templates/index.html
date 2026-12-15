@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<!-- The single page of the app. Jinja fills in the dropdown lists and the footer;
+     static/app.js calls the JSON API for everything else.
+     Design: dark theme, two columns on desktop, drawer/modal (bottom sheets on mobile). -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Campus Lost & Found</title>
+  <meta name="description" content="Report something you lost or found on campus. We suggest possible matches. You confirm them.">
+  <!-- Favicon: the logo as an inline SVG (no extra file, no 404 for /favicon.ico) -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232563eb'/%3E%3Cpath d='M16 6c-4.4 0-8 3.6-8 8 0 5.5 8 12.5 8 12.5s8-7 8-12.5c0-4.4-3.6-8-8-8Z' fill='none' stroke='white' stroke-width='2.2' stroke-linejoin='round'/%3E%3Ccircle cx='16' cy='13.5' r='3.2' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  {% include "icons.html" %}
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M15 4C10.03 4 6 8.03 6 13c0 6.25 9 14.5 9 14.5s9-8.25 9-14.5c0-4.97-4.03-9-9-9Z" stroke-width="2.2"/>
+          <circle cx="15" cy="12.5" r="3.75" stroke-width="2.1"/>
+          <path d="M17.8 15.3 20.5 18" stroke-width="2.2"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Campus Lost &amp; Found</h1>
+        <p class="subtitle">Report something you lost or found. We suggest possible matches. You confirm them.</p>
+      </div>
+    </div>
+  </header>
+
+  <main class="container layout">
+    <!-- LEFT: New report form (sticky on desktop) -->
+    <section class="card form-column" aria-labelledby="report-heading">
+      <h2 id="report-heading">New report</h2>
+      <form id="report-form" novalidate>
+        <fieldset class="segmented">
+          <legend class="visually-hidden">Report type</legend>
+          <label class="seg seg-lost">
+            <input type="radio" name="type" value="lost" checked>
+            <svg class="icon"><use href="#i-search"/></svg> I lost something
+          </label>
+          <label class="seg seg-found">
+            <input type="radio" name="type" value="found">
+            <svg class="icon"><use href="#i-shield-check"/></svg> I found something
+          </label>
+        </fieldset>
+
+        <div class="field">
+          <label for="title">Title</label>
+          <input id="title" name="title" maxlength="100" required autocomplete="off"
+                 placeholder="e.g. White AirPods Pro">
+        </div>
+
+        <!-- In "found" mode: lost reports that look like what you are typing -->
+        <div id="suggestions" class="suggestions" aria-live="polite" hidden></div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="category"><svg class="icon"><use href="#i-tag"/></svg> Category</label>
+            <select id="category" name="category" data-detail="category-detail">
+              {% for c in categories %}<option>{{ c }}</option>{% endfor %}
+            </select>
+            <input id="category-detail" name="category_detail" maxlength="50" hidden
+                   aria-label="What is the item?" placeholder="What is it? e.g. spoon">
+          </div>
+          <div class="field">
+            <label for="location"><svg class="icon"><use href="#i-map-pin"/></svg> Location</label>
+            <select id="location" name="location" data-detail="location-detail">
+              {% for l in locations %}<option>{{ l }}</option>{% endfor %}
+            </select>
+            <input id="location-detail" name="location_detail" maxlength="50" hidden
+                   aria-label="Where exactly?" placeholder="Where exactly? e.g. corridor">
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="event_date"><svg class="icon"><use href="#i-calendar"/></svg> <span id="date-label">Date lost</span></label>
+          <input id="event_date" name="event_date" type="date" required>
+        </div>
+
+        <div class="field">
+          <label for="description">Description</label>
+          <textarea id="description" name="description" rows="3"
+                    placeholder="Colour, brand, marks, where exactly..."></textarea>
+        </div>
+
+        <div class="field">
+          <label for="contact"><svg class="icon"><use href="#i-mail"/></svg> Your contact (email or phone)</label>
+          <input id="contact" name="contact" required placeholder="name@uni.edu">
+        </div>
+
+        <div id="secret-box" class="inset" hidden>
+          <label for="secret_detail"><svg class="icon"><use href="#i-lock"/></svg> Hidden detail (only the real owner would know it)</label>
+          <input id="secret_detail" name="secret_detail" placeholder="e.g. scratch on the case lid">
+          <p class="hint">Never shown to anyone. Ask the owner to describe it before you return the item.</p>
+        </div>
+
+        <button type="submit" class="btn btn-primary">Submit report</button>
+        <div id="form-error" class="alert alert-error" role="alert" hidden></div>
+      </form>
+      <div id="form-result" class="form-result" aria-live="polite" hidden></div>
+    </section>
+
+    <!-- RIGHT: Recent reports with filters -->
+    <section class="card" aria-labelledby="list-heading">
+      <div class="section-head">
+        <div class="title-row">
+          <h2 id="list-heading">Recent reports</h2>
+          <span id="items-count" class="count"></span>
+        </div>
+        <button type="button" id="clear-filters" class="btn-link" hidden>Clear filters</button>
+      </div>
+
+      <form id="filters" class="filters">
+        <div class="search-row">
+          <div class="search-box">
+            <svg class="icon"><use href="#i-search"/></svg>
+            <input name="q" type="search" placeholder="Search words" aria-label="Search words">
+          </div>
+          <!-- Mobile only: shows / hides the four dropdowns -->
+          <button type="button" id="filters-toggle" class="btn btn-ghost filters-toggle" aria-expanded="false">
+            <svg class="icon"><use href="#i-sliders"/></svg> Filters <span id="filters-count"></span>
+          </button>
+        </div>
+        <div id="filter-selects" class="filter-selects" hidden>
+          <select name="type" aria-label="Filter by report type">
+            <option value="">All types</option><option value="lost">Lost</option><option value="found">Found</option>
+          </select>
+          <select name="category" aria-label="Filter by category">
+            <option value="">All categories</option>
+            {% for c in categories %}<option>{{ c }}</option>{% endfor %}
+          </select>
+          <select name="location" aria-label="Filter by location">
+            <option value="">All locations</option>
+            {% for l in locations %}<option>{{ l }}</option>{% endfor %}
+          </select>
+          <select name="status" aria-label="Filter by status">
+            <option value="">All statuses</option>
+            <option value="open">Open</option><option value="matched">Matched</option>
+            <option value="returned">Returned</option>
+          </select>
+        </div>
+      </form>
+      <div id="list-error" class="alert alert-error" role="alert" hidden></div>
+      <div id="items" class="items"></div>
+    </section>
+  </main>
+
+  <!-- Student names/IDs come from the STUDENT_INFO environment variable. -->
+  <footer class="site-footer">ESOF401 Final Project · {{ student_info }}</footer>
+
+  <!-- Possible matches: right-side drawer (bottom sheet on mobile) -->
+  <div id="matches-panel" class="overlay overlay-drawer" role="dialog" aria-modal="true"
+       aria-labelledby="matches-heading" hidden>
+    <div class="backdrop" data-close></div>
+    <div class="sheet drawer">
+      <div class="handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <div>
+          <h2 id="matches-heading">Possible matches</h2>
+          <p id="matches-sub" class="muted small"></p>
+        </div>
+        <button type="button" class="icon-btn" data-close aria-label="Close matches panel">
+          <svg class="icon icon-lg"><use href="#i-x"/></svg>
+        </button>
+      </div>
+      <div class="sheet-body">
+        <div id="matches-error" class="alert alert-error" role="alert" hidden></div>
+        <div id="matches"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- "I found this item": modal (bottom sheet on mobile) -->
+  <div id="found-it-panel" class="overlay overlay-modal" role="dialog" aria-modal="true"
+       aria-labelledby="found-it-heading" hidden>
+    <div class="backdrop" data-close></div>
+    <div class="sheet modal">
+      <div class="handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <div>
+          <h2 id="found-it-heading">I found this item</h2>
+          <p class="muted small">The owner will see your contact and can reach you.</p>
+        </div>
+        <button type="button" class="icon-btn" data-close aria-label="Close">
+          <svg class="icon icon-lg"><use href="#i-x"/></svg>
+        </button>
+      </div>
+      <form id="found-it-form" class="sheet-body" novalidate>
+        <div id="found-it-item" class="lost-summary"></div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="fi-location"><svg class="icon"><use href="#i-map-pin"/></svg> Where did you find it?</label>
+            <select id="fi-location" name="location" data-detail="fi-location-detail">
+              {% for l in locations %}<option>{{ l }}</option>{% endfor %}
+            </select>
+            <input id="fi-location-detail" name="location_detail" maxlength="50" hidden
+                   aria-label="Where exactly?" placeholder="Where exactly? e.g. corridor">
+          </div>
+          <div class="field">
+            <label for="fi-date"><svg class="icon"><use href="#i-calendar"/></svg> Date found</label>
+            <input id="fi-date" name="event_date" type="date" required>
+          </div>
+        </div>
+        <div class="field">
+          <label for="fi-contact"><svg class="icon"><use href="#i-mail"/></svg> Your contact (email or phone)</label>
+          <input id="fi-contact" name="contact" required placeholder="name@uni.edu">
+        </div>
+        <div class="field">
+          <label for="fi-description">Note for the owner (optional)</label>
+          <textarea id="fi-description" name="description" rows="2"
+                    placeholder="e.g. I left it at the security office"></textarea>
+        </div>
+        <div class="field">
+          <label for="fi-secret"><svg class="icon"><use href="#i-lock"/></svg> Hidden detail (optional, never shown)</label>
+          <input id="fi-secret" name="secret_detail" placeholder="something only the owner would know">
+        </div>
+        <div id="found-it-error" class="alert alert-error" role="alert" hidden></div>
+        <div class="actions">
+          <button type="submit" class="btn btn-primary">Send to the owner</button>
+          <button type="button" class="btn btn-secondary" data-close>Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

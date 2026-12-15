@@ -1,0 +1,12 @@
+# Tells Grafana to load every dashboard JSON file from a folder at startup.
+apiVersion: 1
+
+providers:
+  - name: lostfound
+    type: file
+    folder: ""                     # show the dashboards at the top level
+    disableDeletion: true          # cannot be deleted in the UI (the file is the source of truth)
+    allowUiUpdates: false
+    updateIntervalSeconds: 10      # re-read the files every 10 s (edit JSON → refresh browser)
+    options:
+      path: /var/lib/grafana/dashboards   # = monitoring/grafana/dashboards mounted by docker-compose

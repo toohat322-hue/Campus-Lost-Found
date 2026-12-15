@@ -1,0 +1,35 @@
+# Loki configuration: a single Loki process that stores logs on local disk.
+# Based on the official local-config.yaml shipped in the grafana/loki:3.7.11 image.
+# Loki indexes only the LABELS (service, container, level), not the full text,
+# which is why it needs much less RAM than Elasticsearch.
+
+auth_enabled: false            # single user, no login (multi-tenant mode off)
+
+server:
+  http_listen_port: 3100       # Alloy pushes logs here; Grafana queries here
+  log_level: warn              # keep Loki's own output short
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki           # everything is stored under /loki (a Docker volume)
+  storage:
+    filesystem:                # local disk instead of cloud object storage (S3, GCS, ...)
+      chunks_directory: /loki/chunks   # the compressed log lines
+      rules_directory: /loki/rules
+  replication_factor: 1        # one copy only: we run one Loki, not a cluster
+  ring:
+    kvstore:
+      store: inmemory          # no external coordination service (Consul/etcd) needed
+
+schema_config:                 # HOW the index is stored; v13 + tsdb is the current recommended format
+  configs:
+    - from: 2020-10-24
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h            # one index file per day
+
+analytics:
+  reporting_enabled: false     # don't send usage statistics to Grafana Labs

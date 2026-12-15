@@ -1,0 +1,34 @@
+# Alert rules. Prometheus evaluates them every evaluation_interval.
+# An alert is "Pending" while the condition is true but shorter than "for",
+# then "Firing". See them in Prometheus → Alerts (http://localhost:9090/alerts).
+
+groups:
+  - name: lostfound
+    rules:
+      # The app cannot be scraped (container stopped or crashed).
+      # "up" is created by Prometheus itself: 1 = last scrape worked, 0 = it failed.
+      # Demo: docker compose stop app
+      - alert: AppDown
+        expr: up{job="lostfound-app"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Campus Lost & Found app is down"
+          description: "Prometheus could not scrape {{ $labels.instance }} for more than 30 seconds."
+
+      # More than 20% of all responses in the last minute were errors (4xx or 5xx).
+      # rate(...[1m]) = requests per second averaged over the last minute.
+      # Demo: python scripts/generate_traffic.py --error-ratio 0.5
+      - alert: HighErrorRate
+        expr: |
+          sum(rate(http_requests_total{job="lostfound-app", status=~"4..|5.."}[1m]))
+            /
+          sum(rate(http_requests_total{job="lostfound-app"}[1m]))
+            > 0.2
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High error rate"
+          description: "{{ $value | humanizePercentage }} of requests failed in the last minute (limit 20%)."
